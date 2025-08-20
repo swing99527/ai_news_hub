@@ -1,0 +1,19 @@
+# 实施计划 (implementation-plan.mdc)
+
+- [x] 步骤1：项目目录创建 — Done
+  - 创建目录：frontend, n8n, database, docs, cursor_project_rules, scripts, workers
+  - 复制现有文件到归档目录（schema.sql / workflows.json / overview.md）
+
+- [x] 步骤2：前端脚手架与依赖安装 — Done
+- [x] 步骤3：Cloudflare Pages 配置与环境变量 — Done
+- [ ] 步骤4：n8n 工作流对接 Supabase
+- [ ] 步骤5：Supabase/RLS 与视图/函数导入
+- [ ] 步骤6：Realtime/推送与FOMO缓解功能
+
+  - 使用 Vite React-TS 初始化，安装依赖
+  - 准备替换 App.tsx 对接 Supabase 与 UI
+
+  - 添加 .env.example 与 Supabase 客户端
+  - 安装 @supabase/supabase-js 并准备变量接入 Cloudflare Pages
+
+- [ ] 步骤3.1：RLS 脚本已准备，需在 Supabase 控台执行 database/schema.sql 与 database/rls_policies.sql

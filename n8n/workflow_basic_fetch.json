@@ -1,0 +1,93 @@
+{
+  "name": "基础抓取工作流 (Cron→RSS→Function→HTTP)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            {
+              "hour": 0,
+              "minute": 0,
+              "second": 0,
+              "mode": "everyMinute",
+              "minutes": 15
+            }
+          ]
+        }
+      },
+      "id": "Cron",
+      "name": "每15分钟",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [260, 280]
+    },
+    {
+      "parameters": {
+        "url": "https://techcrunch.com/category/artificial-intelligence/feed/"
+      },
+      "id": "RSS",
+      "name": "TechCrunch_AI_RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [520, 280]
+    },
+    {
+      "parameters": {
+        "functionCode": "const items = $input.all();\nfunction extractImageUrl(item){ if(item.enclosure && item.enclosure.url) return item.enclosure.url; return ''; }\nreturn items.map(i => ({ json: {\n  title: i.json.title || '',\n  description: i.json.contentSnippet || i.json.summary || '',\n  content: i.json.content || i.json['content:encoded'] || '',\n  url: i.json.link || '',\n  published_at: i.json.pubDate || i.json.isoDate || null,\n  source: 'TechCrunch',\n  author: i.json.author || i.json.creator || '',\n  image_url: extractImageUrl(i.json),\n  category: 'news'\n}}));"
+      },
+      "id": "Map",
+      "name": "标准化",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [760, 280]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:5678/webhook/process-content",
+        "options": {}
+      },
+      "id": "HTTP",
+      "name": "提交到内容处理",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [1020, 280]
+    }
+  ],
+  "connections": {
+    "每15分钟": {
+      "main": [
+        [
+          {
+            "node": "TechCrunch_AI_RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TechCrunch_AI_RSS": {
+      "main": [
+        [
+          {
+            "node": "标准化",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "标准化": {
+      "main": [
+        [
+          {
+            "node": "提交到内容处理",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
+

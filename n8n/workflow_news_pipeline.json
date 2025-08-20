@@ -1,0 +1,171 @@
+{
+  "name": "AI 新闻抓取与入库流水线 (Cron→RSS→Function→Postgres)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            {
+              "mode": "everyMinute",
+              "minutes": 15
+            }
+          ]
+        }
+      },
+      "id": "Cron",
+      "name": "每15分钟",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [240, 280]
+    },
+    {
+      "parameters": {
+        "url": "https://techcrunch.com/category/artificial-intelligence/feed/"
+      },
+      "id": "RSS_TechCrunch",
+      "name": "TechCrunch_AI_RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [520, 200]
+    },
+    {
+      "parameters": {
+        "url": "https://venturebeat.com/ai/feed/"
+      },
+      "id": "RSS_VentureBeat",
+      "name": "VentureBeat_AI_RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [520, 360]
+    },
+    {
+      "parameters": {
+        "mode": "append"
+      },
+      "id": "Merge",
+      "name": "合并数据",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2,
+      "position": [760, 280]
+    },
+    {
+      "parameters": {
+        "functionCode": "// 标准化 RSS 项为统一文章结构\nfunction extractImageUrl(item){ \n  if(item.enclosure && item.enclosure.url) return item.enclosure.url; \n  return ''; \n}\n\nconst items = $input.all();\nreturn items.map(i => ({ \n  json: {\n    title: i.json.title || '',\n    description: i.json.contentSnippet || i.json.summary || '',\n    content: i.json.content || i.json['content:encoded'] || '',\n    url: i.json.link || '',\n    published_at: i.json.pubDate || i.json.isoDate || null,\n    source: i.json.creator || 'unknown',\n    author: i.json.author || i.json.creator || '',\n    image_url: extractImageUrl(i.json),\n    category: 'news',\n    tags: []\n  }\n}));"
+      },
+      "id": "Function_Map",
+      "name": "标准化",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1000, 280]
+    },
+    {
+      "parameters": {
+        "functionCode": "// 打分与字段补全\nconst items = $input.all();\nreturn items.map(i => {\n  const a = i.json;\n  const importance = 5;\n  let quality = 50 + importance * 5;\n  if ((a.description || '').length > 200) quality += 10;\n  if ((a.content || '').length > 1000) quality += 10;\n  const tl = (a.title || '').length;\n  if (tl > 20 && tl < 100) quality += 5;\n  quality = Math.min(100, Math.max(0, quality));\n  return { \n    json: {\n      title: a.title,\n      description: a.description,\n      content: a.content,\n      url: a.url,\n      published_at: a.published_at,\n      source: a.source,\n      author: a.author,\n      image_url: a.image_url,\n      category: a.category,\n      ai_summary: a.description || '',\n      sentiment: 'neutral',\n      importance_score: importance,\n      quality_score: quality,\n      topics: a.tags || [],\n      difficulty: 'intermediate',\n      companies: [],\n      technologies: [],\n      tags: a.tags || [],\n      status: quality >= 70 ? 'approved' : 'pending'\n    }\n  };\n});"
+      },
+      "id": "Function_Score",
+      "name": "解析与评分",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1240, 280]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "articles",
+        "columns": "title, description, content, url, published_at, source, author, image_url, category, ai_summary, sentiment, importance_score, quality_score, topics, difficulty, companies, technologies, tags, status",
+        "additionalFields": {
+          "returnFields": "id"
+        }
+      },
+      "id": "Postgres_Insert",
+      "name": "保存到数据库",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [1520, 280],
+      "credentials": {
+        "postgres": {
+          "id": "REPLACE_WITH_POSTGRES_CREDENTIAL_ID",
+          "name": "REPLACE_WITH_POSTGRES_CREDENTIAL_NAME"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "每15分钟": {
+      "main": [
+        [
+          {
+            "node": "TechCrunch_AI_RSS",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "VentureBeat_AI_RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TechCrunch_AI_RSS": {
+      "main": [
+        [
+          {
+            "node": "合并数据",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VentureBeat_AI_RSS": {
+      "main": [
+        [
+          {
+            "node": "合并数据",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "合并数据": {
+      "main": [
+        [
+          {
+            "node": "标准化",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "标准化": {
+      "main": [
+        [
+          {
+            "node": "解析与评分",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "解析与评分": {
+      "main": [
+        [
+          {
+            "node": "保存到数据库",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
+

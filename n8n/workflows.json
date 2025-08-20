@@ -1,0 +1,97 @@
+{
+  "workflows": [
+    {
+      "name": "主新闻抓取工作流",
+      "description": "每15分钟自动抓取AI新闻",
+      "schedule": "0 */15 * * * *",
+      "nodes": [
+        {
+          "name": "定时触发器",
+          "type": "n8n-nodes-base.cron",
+          "parameters": {
+            "rule": {
+              "interval": [{"field": "minutes", "minutesInterval": 15}]
+            }
+          }
+        },
+        {
+          "name": "TechCrunch_AI_RSS",
+          "type": "n8n-nodes-base.rssFeedRead",
+          "parameters": {
+            "feedUrl": "https://techcrunch.com/category/artificial-intelligence/feed/"
+          }
+        },
+        {
+          "name": "VentureBeat_AI_RSS", 
+          "type": "n8n-nodes-base.rssFeedRead",
+          "parameters": {
+            "feedUrl": "https://venturebeat.com/ai/feed/"
+          }
+        },
+        {
+          "name": "MIT_Tech_Review_RSS",
+          "type": "n8n-nodes-base.rssFeedRead", 
+          "parameters": {
+            "feedUrl": "https://www.technologyreview.com/feed/"
+          }
+        },
+        {
+          "name": "NewsAPI_调用",
+          "type": "n8n-nodes-base.httpRequest",
+          "parameters": {
+            "url": "https://newsapi.org/v2/everything",
+            "method": "GET",
+            "qs": {
+              "q": "artificial intelligence OR machine learning OR deep learning OR neural network OR OpenAI OR Google AI",
+              "language": "en",
+              "sortBy": "publishedAt",
+              "pageSize": "50",
+              "apiKey": "{{ $credentials.newsapi.apiKey }}"
+            }
+          }
+        },
+        {
+          "name": "Guardian_API",
+          "type": "n8n-nodes-base.httpRequest",
+          "parameters": {
+            "url": "https://content.guardianapis.com/search",
+            "method": "GET", 
+            "qs": {
+              "q": "artificial intelligence",
+              "section": "technology",
+              "show-fields": "headline,trailText,body",
+              "page-size": "50",
+              "api-key": "{{ $credentials.guardian.apiKey }}"
+            }
+          }
+        },
+        {
+          "name": "数据合并",
+          "type": "n8n-nodes-base.merge",
+          "parameters": {
+            "mode": "combine",
+            "combineBy": "combineAll"
+          }
+        },
+        {
+          "name": "数据标准化处理",
+          "type": "n8n-nodes-base.function",
+          "parameters": {
+            "functionCode": "const items = $input.all();\nconst processedItems = [];\n\n// AI关键词列表\nconst aiKeywords = [\n  'artificial intelligence', 'machine learning', 'deep learning', 'neural network',\n  'natural language processing', 'computer vision', 'robotics', 'automation',\n  'chatgpt', 'gpt', 'openai', 'claude', 'gemini', 'llm', 'generative ai',\n  'tensorflow', 'pytorch', 'transformers', 'bert', 'stable diffusion'\n];\n\nfor (const item of items) {\n  let processedItem = {\n    title: '',\n    description: '', \n    content: '',\n    url: '',\n    published_at: '',\n    source: '',\n    author: '',\n    image_url: '',\n    category: 'uncategorized',\n    tags: [],\n    raw_data: item.json,\n    processed_at: new Date().toISOString()\n  };\n  \n  // 处理RSS数据\n  if (item.json.title && item.json.link) {\n    processedItem.title = item.json.title;\n    processedItem.description = item.json.contentSnippet || item.json.summary || '';\n    processedItem.content = item.json.content || item.json['content:encoded'] || '';\n    processedItem.url = item.json.link;\n    processedItem.published_at = item.json.pubDate || item.json.isoDate;\n    processedItem.source = item.json.creator || extractDomain(item.json.link);\n    processedItem.author = item.json.author || item.json.creator || '';\n    processedItem.image_url = extractImageUrl(item.json);\n  }\n  \n  // 处理NewsAPI数据\n  if (item.json.articles) {\n    for (const article of item.json.articles) {\n      const newsItem = {\n        title: article.title,\n        description: article.description || '',\n        content: article.content || '',\n        url: article.url,\n        published_at: article.publishedAt,\n        source: article.source.name,\n        author: article.author || '',\n        image_url: article.urlToImage || '',\n        category: 'news',\n        tags: [],\n        raw_data: article,\n        processed_at: new Date().toISOString()\n      };\n      \n      // AI相关性检查\n      if (isAIRelated(newsItem, aiKeywords)) {\n        newsItem.tags = extractAITags(newsItem, aiKeywords);\n        processedItems.push({ json: newsItem });\n      }\n    }\n    continue;\n  }\n  \n  // 处理Guardian API数据\n  if (item.json.response && item.json.response.results) {\n    for (const result of item.json.response.results) {\n      const guardianItem = {\n        title: result.webTitle,\n        description: result.fields ? result.fields.trailText : '',\n        content: result.fields ? result.fields.body : '',\n        url: result.webUrl,\n        published_at: result.webPublicationDate,\n        source: 'The Guardian',\n        author: result.fields ? result.fields.byline : '',\n        image_url: '',\n        category: 'news',\n        tags: [],\n        raw_data: result,\n        processed_at: new Date().toISOString()\n      };\n      \n      if (isAIRelated(guardianItem, aiKeywords)) {\n        guardianItem.tags = extractAITags(guardianItem, aiKeywords);\n        processedItems.push({ json: guardianItem });\n      }\n    }\n    continue;\n  }\n  \n  // AI相关性检查\n  if (isAIRelated(processedItem, aiKeywords)) {\n    processedItem.tags = extractAITags(processedItem, aiKeywords);\n    processedItems.push({ json: processedItem });\n  }\n}\n\n// 辅助函数\nfunction isAIRelated(item, keywords) {\n  const text = (item.title + ' ' + item.description + ' ' + item.content).toLowerCase();\n  return keywords.some(keyword => text.includes(keyword.toLowerCase()));\n}\n\nfunction extractAITags(item, keywords) {\n  const text = (item.title + ' ' + item.description).toLowerCase();\n  return keywords.filter(keyword => text.includes(keyword.toLowerCase()));\n}\n\nfunction extractDomain(url) {\n  try {\n    return new URL(url).hostname.replace('www.', '');\n  } catch {\n    return 'unknown';\n  }\n}\n\nfunction extractImageUrl(item) {\n  if (item.enclosure && item.enclosure.url) return item.enclosure.url;\n  if (item['media:content'] && item['media:content']['$'] && item['media:content']['$'].url) {\n    return item['media:content']['$'].url;\n  }\n  return '';\n}\n\nreturn processedItems;"
+          }
+        },
+        {
+          "name": "重复检查",
+          "type": "n8n-nodes-base.postgres",
+          "parameters": {
+            "operation": "select",
+            "schema": "public",
+            "table": "articles",
+            "where": {
+              "conditions": [\n                {\"column\": \"url\", \"operator\": \"equal\", \"value\": \"={{ $json.url }}\"}\n              ]\n            }\n          }\n        },\n        {\n          \"name\": \"如果是新文章\",\n          \"type\": \"n8n-nodes-base.if\",\n          \"parameters\": {\n            \"conditions\": {\n              \"number\": [{\n                \"value1\": \"={{ $('重复检查').itemMatching(0).json.length || 0 }}\",\n                \"operation\": \"equal\",\n                \"value2\": 0\n              }]\n            }\n          }\n        },\n        {\n          \"name\": \"触发内容处理工作流\",\n          \"type\": \"n8n-nodes-base.executeWorkflow\",\n          \"parameters\": {\n            \"workflowId\": \"content-processing-workflow\",\n            \"waitForExecution\": false\n          }\n        }\n      ]\n    },\n    {\n      \"name\": \"内容处理工作流\",\n      \"description\": \"AI分析、分类和质量评估\",\n      \"trigger\": \"webhook\",\n      \"nodes\": [\n        {\n          \"name\": \"接收文章数据\",\n          \"type\": \"n8n-nodes-base.webhook\",\n          \"parameters\": {\n            \"httpMethod\": \"POST\",\n            \"path\": \"process-content\"\n          }\n        },\n        {\n          \"name\": \"OpenAI内容分析\",\n          \"type\": \"n8n-nodes-base.openAi\",\n          \"parameters\": {\n            \"resource\": \"chat\",\n            \"operation\": \"message\",\n            \"text\": \"请分析以下AI新闻文章，并以JSON格式返回分析结果：\\n\\n标题: {{ $json.title }}\\n描述: {{ $json.description }}\\n内容: {{ $json.content }}\\n\\n请提供：\\n1. category: 文章分类(tech/research/business/product/opinion)\\n2. summary: 简短摘要(最多100字)\\n3. sentiment: 情感倾向(positive/negative/neutral)\\n4. importance: 重要性评分(1-10)\\n5. topics: 相关主题标签数组\\n6. difficulty: 技术难度(beginner/intermediate/advanced)\\n7. companies: 提及的公司名称数组\\n8. technologies: 涉及的技术数组\\n\\n只返回JSON格式，不要其他文字说明。\",\n            \"options\": {\n              \"temperature\": 0.3,\n              \"maxTokens\": 800\n            }\n          }\n        },\n        {\n          \"name\": \"解析AI分析结果\",\n          \"type\": \"n8n-nodes-base.function\",\n          \"parameters\": {\n            \"functionCode\": \"const article = $('接收文章数据').item.json;\\nconst aiResponse = $json.choices[0].message.content;\\n\\ntry {\\n  // 清理响应文本，移除可能的markdown代码块标记\\n  let cleanResponse = aiResponse.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\\n  \\n  const analysis = JSON.parse(cleanResponse);\\n  \\n  // 计算质量分数\\n  let qualityScore = 50; // 基础分数\\n  \\n  // 基于重要性评分\\n  qualityScore += (analysis.importance || 5) * 5;\\n  \\n  // 基于内容长度\\n  if (article.description && article.description.length > 200) qualityScore += 10;\\n  if (article.content && article.content.length > 1000) qualityScore += 10;\\n  \\n  // 基于来源可靠性\\n  const reliableSources = ['techcrunch', 'venturebeat', 'mit technology review', 'guardian'];\\n  if (reliableSources.some(source => article.source.toLowerCase().includes(source))) {\\n    qualityScore += 15;\\n  }\\n  \\n  // 基于标题质量\\n  if (article.title && article.title.length > 20 && article.title.length < 100) {\\n    qualityScore += 5;\\n  }\\n  \\n  // 限制分数范围\\n  qualityScore = Math.min(100, Math.max(0, qualityScore));\\n  \\n  return [{\\n    json: {\\n      ...article,\\n      category: analysis.category || 'uncategorized',\\n      ai_summary: analysis.summary || '',\\n      sentiment: analysis.sentiment || 'neutral',\\n      importance_score: analysis.importance || 5,\\n      quality_score: qualityScore,\\n      topics: analysis.topics || [],\\n      difficulty: analysis.difficulty || 'intermediate',\\n      companies: analysis.companies || [],\\n      technologies: analysis.technologies || [],\\n      ai_analysis: analysis,\\n      status: qualityScore >= 70 ? 'approved' : 'pending',\\n      processed_at: new Date().toISOString()\\n    }\\n  }];\\n} catch (error) {\\n  // 如果解析失败，使用默认值\\n  console.error('Failed to parse AI response:', error);\\n  \\n  return [{\\n    json: {\\n      ...article,\\n      category: 'uncategorized',\\n      ai_summary: article.description || '',\\n      sentiment: 'neutral',\\n      importance_score: 5,\\n      quality_score: 60,\\n      topics: article.tags || [],\\n      difficulty: 'intermediate',\\n      companies: [],\\n      technologies: [],\\n      ai_analysis: {},\\n      status: 'pending',\\n      processed_at: new Date().toISOString()\\n    }\\n  }];\\n}\"\n          }\n        },\n        {\n          \"name\": \"保存到数据库\",\n          \"type\": \"n8n-nodes-base.postgres\",\n          \"parameters\": {\n            \"operation\": \"insert\",\n            \"schema\": \"public\",\n            \"table\": \"articles\",\n            \"columns\": \"title, description, content, url, published_at, source, author, image_url, category, ai_summary, sentiment, importance_score, quality_score, topics, difficulty, companies, technologies, tags, status, created_at, updated_at\",\n            \"additionalFields\": {\n              \"returnFields\": \"*\"\n            }\n          }\n        },\n        {\n          \"name\": \"检查是否高质量文章\",\n          \"type\": \"n8n-nodes-base.if\",\n          \"parameters\": {\n            \"conditions\": {\n              \"number\": [{\n                \"value1\": \"={{ $json.quality_score }}\",\n                \"operation\": \"largerEqual\",\n                \"value2\": 85\n              }]\n            }\n          }\n        },\n        {\n          \"name\": \"发送高质量文章通知\",\n          \"type\": \"n8n-nodes-base.httpRequest\",\n          \"parameters\": {\n            \"url\": \"http://api-server:5000/api/webhook/hot-article\",\n            \"method\": \"POST\",\n            \"body\": {\n              \"parametersUi\": {\n                \"parameter\": [\n                  {\"name\": \"article\", \"value\": \"={{ $json }}\"}\n                ]\n              }\n            }\n          }\n        },\n        {\n          \"name\": \"更新统计数据\",\n          \"type\": \"n8n-nodes-base.executeWorkflow\",\n          \"parameters\": {\n            \"workflowId\": \"update-statistics-workflow\",\n            \"waitForExecution\": false\n          }\n        }\n      ]\n    },\n    {\n      \"name\": \"重复内容清理工作流\",\n      \"description\": \"每日清理重复和低质量内容\",\n      \"schedule\": \"0 2 * * *\",\n      \"nodes\": [\n        {\n          \"name\": \"每日凌晨2点触发\",\n          \"type\": \"n8n-nodes-base.cron\",\n          \"parameters\": {\n            \"rule\": {\n              \"interval\": [{\n                \"field\": \"hour\",\n                \"hourInterval\": 2\n              }]\n            }\n          }\n        },\n        {\n          \"name\": \"查找相似标题\",\n          \"type\": \"n8n-nodes-base.postgres\",\n          \"parameters\": {\n            \"operation\": \"executeQuery\",\n            \"query\": \"SELECT a1.id as id1, a1.title as title1, a1.quality_score as score1, a1.created_at as date1, a2.id as id2, a2.title as title2, a2.quality_score as score2, a2.created_at as date2, similarity(a1.title, a2.title) as similarity FROM articles a1, articles a2 WHERE a1.id < a2.id AND similarity(a1.title, a2.title) > 0.7 AND a1.status != 'deleted' AND a2.status != 'deleted' ORDER BY similarity DESC\"\n          }\n        },\n        {\n          \"name\": \"处理重复文章\",\n          \"type\": \"n8n-nodes-base.function\",\n          \"parameters\": {\n            \"functionCode\": \"const duplicates = $input.all();\\nconst toDelete = [];\\n\\nfor (const item of duplicates) {\\n  const data = item.json;\\n  \\n  // 保留质量分数更高的文章\\n  if (data.score1 > data.score2) {\\n    toDelete.push(data.id2);\\n  } else if (data.score2 > data.score1) {\\n    toDelete.push(data.id1);\\n  } else {\\n    // 质量分数相同时，保留更早发布的\\n    if (new Date(data.date1) < new Date(data.date2)) {\\n      toDelete.push(data.id2);\\n    } else {\\n      toDelete.push(data.id1);\\n    }\\n  }\\n}\\n\\n// 去除重复的ID\\nconst uniqueToDelete = [...new Set(toDelete)];\\n\\nreturn uniqueToDelete.map(id => ({ json: { id } }));\"\n          }\n        },\n        {\n          \"name\": \"标记为已删除\",\n          \"type\": \"n8n-nodes-base.postgres\",\n          \"parameters\": {\n            \"operation\": \"update\",\n            \"schema\": \"public\",\n            \"table\": \"articles\",\n            \"where\": {\n              \"conditions\": [\n                {\"column\": \"id\", \"operator\": \"equal\", \"value\": \"={{ $json.id }}\"}\n              ]\n            },\n            \"updateFields\": {\n              \"values\": {\n                \"status\": \"deleted\",\n                \"updated_at\": \"NOW()\"\n              }\n            }\n          }\n        },\n        {\n          \"name\": \"清理低质量文章\",\n          \"type\": \"n8n-nodes-base.postgres\",\n          \"parameters\": {\n            \"operation\": \"update\",\n            \"schema\": \"public\",\n            \"table\": \"articles\",\n            \"where\": {\n              \"conditions\": [\n                {\"column\": \"quality_score\", \"operator\": \"smaller\", \"value\": 30},\n                {\"column\": \"created_at\", \"operator\": \"smaller\", \"value\": \"NOW() - INTERVAL '7 days'\"}\n              ]\n            },\n            \"updateFields\": {\n              \"values\": {\n                \"status\": \"deleted\",\n                \"updated_at\": \"NOW()\"\n              }\n            }\n          }\n        }\n      ]\n    },\n    {\n      \"name\": \"统计数据更新工作流\",\n      \"description\": \"每小时更新系统统计信息\",\n      \"schedule\": \"0 */1 * * *\",\n      \"nodes\": [\n        {\n          \"name\": \"每小时触发\",\n          \"type\": \"n8n-nodes-base.cron\",\n          \"parameters\": {\n            \"rule\": {\n              \"interval\": [{\n                \"field\": \"minutes\",\n                \"minutesInterval\": 60\n              }]\n            }\n          }\n        },\n        {\n          \"name\": \"计算统计数据\",\n          \"type\": \"n8n-nodes-base.postgres\",\n          \"parameters\": {\n            \"operation\": \"executeQuery\",\n            \"query\": \"WITH stats AS ( SELECT COUNT(*) as total_articles, COUNT(CASE WHEN created_at > NOW() - INTERVAL '24 hours' THEN 1 END) as today_articles, COUNT(CASE WHEN created_at > NOW() - INTERVAL '7 days' THEN 1 END) as week_articles, AVG(quality_score) as avg_quality, COUNT(CASE WHEN status = 'approved' THEN 1 END) as approved_count, COUNT(CASE WHEN status = 'pending' THEN 1 END) as pending_count FROM articles WHERE status != 'deleted' ), categories AS ( SELECT json_object_agg(category, cnt) as category_stats FROM ( SELECT category, COUNT(*) as cnt FROM articles WHERE status = 'approved' AND created_at > NOW() - INTERVAL '30 days' GROUP BY category ) t ), sources AS ( SELECT json_object_agg(source, cnt) as source_stats FROM ( SELECT source, COUNT(*) as cnt FROM articles WHERE status = 'approved' AND created_at > NOW() - INTERVAL '30 days' GROUP BY source ORDER BY cnt DESC LIMIT 10 ) t ) SELECT s.*, c.category_stats, src.source_stats FROM stats s, categories c, sources src\"\n          }\n        },\n        {\n          \"name\": \"保存统计数据\",\n          \"type\": \"n8n-nodes-base.postgres\",\n          \"parameters\": {\n            \"operation\": \"executeQuery\",\n            \"query\": \"INSERT INTO system_statistics (total_articles, today_articles, week_articles, avg_quality_score, approved_count, pending_count, category_stats, source_stats, created_at) VALUES ({{ $json.total_articles }}, {{ $json.today_articles }}, {{ $json.week_articles }}, {{ $json.avg_quality }}, {{ $json.approved_count }}, {{ $json.pending_count }}, '{{ $json.category_stats }}', '{{ $json.source_stats }}', NOW()) ON CONFLICT (DATE(created_at)) DO UPDATE SET total_articles = EXCLUDED.total_articles, today_articles = EXCLUDED.today_articles, week_articles = EXCLUDED.week_articles, avg_quality_score = EXCLUDED.avg_quality_score, approved_count = EXCLUDED.approved_count, pending_count = EXCLUDED.pending_count, category_stats = EXCLUDED.category_stats, source_stats = EXCLUDED.source_stats, updated_at = NOW()\"\n          }\n        },\n        {\n          \"name\": \"通知前端更新\",\n          \"type\": \"n8n-nodes-base.httpRequest\",\n          \"parameters\": {\n            \"url\": \"http://api-server:5000/api/webhook/stats-update\",\n            \"method\": \"POST\",\n            \"body\": {\n              \"parametersUi\": {\n                \"parameter\": [\n                  {\"name\": \"stats\", \"value\": \"={{ $json }}\"}\n                ]\n              }\n            }\n          }\n        }\n      ]\n    }\n  ]\n}"
+          }
+        }
+      ]
+    }
+  ]
+}

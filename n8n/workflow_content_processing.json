@@ -1,0 +1,70 @@
+{
+  "name": "内容处理工作流 (Webhook→Function→Postgres)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "path": "process-content",
+        "httpMethod": "POST",
+        "responseMode": "onReceived"
+      },
+      "id": "Webhook_Receive",
+      "name": "接收文章数据",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [300, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const items = $input.all();\nreturn items.map(i => {\n  const a = i.json;\n  const importance = Number(a.importance || a.importance_score || 5);\n  let quality = 50 + importance * 5;\n  if ((a.description || '').length > 200) quality += 10;\n  if ((a.content || '').length > 1000) quality += 10;\n  const tl = (a.title || '').length;\n  if (tl > 20 && tl < 100) quality += 5;\n  quality = Math.min(100, Math.max(0, quality));\n  return { json: {\n    title: a.title || '',\n    description: a.description || '',\n    content: a.content || '',\n    url: a.url || '',\n    published_at: a.published_at || null,\n    source: a.source || '',\n    author: a.author || '',\n    image_url: a.image_url || '',\n    category: a.category || 'uncategorized',\n    ai_summary: a.summary || a.ai_summary || a.description || '',\n    sentiment: a.sentiment || 'neutral',\n    importance_score: importance,\n    quality_score: quality,\n    topics: a.topics || [],\n    difficulty: a.difficulty || 'intermediate',\n    companies: a.companies || [],\n    technologies: a.technologies || [],\n    tags: a.tags || [],\n    status: quality >= 70 ? 'approved' : 'pending'\n  }};\n});"
+      },
+      "id": "Function_Score",
+      "name": "解析与评分",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [620, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO public.articles (title, description, content, url, published_at, source, author, image_url, category, ai_summary, sentiment, importance_score, quality_score, topics, difficulty, companies, technologies, tags, status, created_at, updated_at) VALUES ('{{$json.title}}', '{{$json.description}}', '{{$json.content}}', '{{$json.url}}', {{$json.published_at ? '\'' + $json.published_at + '\'' : 'NULL'}}, '{{$json.source}}', '{{$json.author}}', '{{$json.image_url}}', '{{$json.category}}', '{{$json.ai_summary}}', '{{$json.sentiment}}', {{$json.importance_score}}, {{$json.quality_score}}, {{$json.topics && $json.topics.length ? '\'' + '{' + $json.topics.join(',') + '}' + '\'' : 'NULL'}}, '{{$json.difficulty}}', {{$json.companies && $json.companies.length ? '\'' + '{' + $json.companies.join(',') + '}' + '\'' : 'NULL'}}, {{$json.technologies && $json.technologies.length ? '\'' + '{' + $json.technologies.join(',') + '}' + '\'' : 'NULL'}}, {{$json.tags && $json.tags.length ? '\'' + '{' + $json.tags.join(',') + '}' + '\'' : 'NULL'}}, '{{$json.status}}', NOW(), NOW()) RETURNING id;"
+      },
+      "id": "Postgres_Insert",
+      "name": "保存到数据库",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [980, 300],
+      "credentials": {
+        "postgres": {
+          "id": "REPLACE_WITH_POSTGRES_CREDENTIAL_ID",
+          "name": "REPLACE_WITH_POSTGRES_CREDENTIAL_NAME"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "接收文章数据": {
+      "main": [
+        [
+          {
+            "node": "解析与评分",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "解析与评分": {
+      "main": [
+        [
+          {
+            "node": "保存到数据库",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
+

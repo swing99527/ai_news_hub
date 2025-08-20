@@ -1,0 +1,364 @@
+/* Techmeme-style Information Utility */
+/* Pure functionality, zero modern design elements */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: Arial, Helvetica, Verdana, sans-serif;
+  background-color: #FFFFFF;
+  color: #000000;
+  line-height: 1.4;
+  font-size: clamp(12px, 1.2vw, 14px);
+}
+
+/* Container - Fully responsive */
+.techmeme-container {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  background-color: #FFFFFF;
+  padding: 0 max(15px, calc((100vw - 1400px) / 2));
+  box-sizing: border-box;
+}
+
+/* Header - Minimal and functional */
+.header {
+  padding: 10px 0;
+  border-bottom: 1px solid #CCCCCC;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background-color: #FFFFFF;
+}
+
+.header-left .logo {
+  font-size: 18px;
+  font-weight: bold;
+  color: #000000;
+  text-decoration: none;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.search-box {
+  padding: 4px 6px;
+  border: 1px solid #CCCCCC;
+  background-color: #FFFFFF;
+  color: #000000;
+  font-size: 12px;
+  font-family: Arial, Helvetica, Verdana, sans-serif;
+}
+
+.search-box:focus {
+  outline: none;
+  border-color: #999999;
+}
+
+.header-right a {
+  color: #0000EE;
+  text-decoration: none;
+  font-size: 12px;
+}
+
+.header-right a:visited {
+  color: #551A8B;
+}
+
+.header-right a:hover {
+  text-decoration: underline;
+}
+
+/* Main Layout - Adaptive width */
+.main-layout {
+  display: flex;
+  gap: clamp(15px, 2vw, 30px);
+  padding: 15px 0;
+  width: 100%;
+}
+
+/* Central Column - Responsive flex basis */
+.central-column {
+  flex: 1;
+  min-width: 0;
+  max-width: calc(100vw - 250px); /* Ensure space for right rail */
+}
+
+/* Right Rail - Responsive width */
+.right-rail {
+  width: clamp(180px, 15vw, 250px);
+  flex-shrink: 0;
+  border-left: 1px solid #CCCCCC;
+  padding-left: clamp(10px, 1.5vw, 20px);
+}
+
+/* Story Block - Core Techmeme unit */
+.story-block {
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #EEEEEE;
+}
+
+.story-block:last-child {
+  border-bottom: none;
+}
+
+/* Timestamp */
+.timestamp {
+  font-size: clamp(9px, 0.8vw, 11px);
+  color: #888888;
+  margin-bottom: 2px;
+}
+
+/* Headline with Source */
+.headline {
+  margin-bottom: 4px;
+  line-height: 1.2;
+}
+
+.headline a {
+  color: #000000;
+  text-decoration: none;
+  font-weight: bold;
+  font-size: clamp(13px, 1.3vw, 16px);
+}
+
+.headline a:hover {
+  text-decoration: underline;
+}
+
+.source {
+  font-weight: normal;
+  color: #666666;
+  font-size: clamp(11px, 1.1vw, 13px);
+}
+
+.source a {
+  color: #0000EE;
+  text-decoration: none;
+  font-weight: normal;
+}
+
+.source a:visited {
+  color: #551A8B;
+}
+
+.source a:hover {
+  text-decoration: underline;
+}
+
+/* Excerpt/Summary */
+.excerpt {
+  margin-bottom: 6px;
+  color: #333333;
+  font-size: clamp(11px, 1.1vw, 13px);
+  line-height: 1.3;
+}
+
+/* More: links */
+.more-links {
+  margin-bottom: 2px;
+  margin-left: clamp(8px, 1vw, 15px);
+  font-size: clamp(10px, 1vw, 12px);
+}
+
+.more-label {
+  font-weight: bold;
+  color: #000000;
+}
+
+.more-links a {
+  color: #0000EE;
+  text-decoration: none;
+}
+
+.more-links a:visited {
+  color: #551A8B;
+}
+
+.more-links a:hover {
+  text-decoration: underline;
+}
+
+/* Discussion: links */
+.discussion-links {
+  margin-left: clamp(8px, 1vw, 15px);
+  font-size: clamp(10px, 1vw, 12px);
+}
+
+.discussion-label {
+  font-weight: bold;
+  color: #000000;
+}
+
+.discussion-links a {
+  color: #0000EE;
+  text-decoration: none;
+}
+
+.discussion-links a:visited {
+  color: #551A8B;
+}
+
+.discussion-links a:hover {
+  text-decoration: underline;
+}
+
+/* Right Rail Sections */
+.rail-section {
+  margin-bottom: 25px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid #EEEEEE;
+}
+
+.rail-section:last-child {
+  border-bottom: none;
+}
+
+.rail-section h3 {
+  font-size: 12px;
+  font-weight: bold;
+  color: #000000;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+}
+
+.rail-section p {
+  font-size: 11px;
+  color: #666666;
+  line-height: 1.3;
+}
+
+/* Loading, Error, No Results */
+.loading,
+.error,
+.no-results {
+  padding: 20px 0;
+  color: #666666;
+  font-size: 13px;
+  text-align: center;
+}
+
+.error {
+  color: #CC0000;
+}
+
+/* Footer - Minimal */
+.footer {
+  border-top: 1px solid #CCCCCC;
+  padding: 10px 0;
+  text-align: center;
+}
+
+.footer a {
+  color: #0000EE;
+  text-decoration: none;
+  font-size: 11px;
+  margin: 0 8px;
+}
+
+.footer a:visited {
+  color: #551A8B;
+}
+
+.footer a:hover {
+  text-decoration: underline;
+}
+
+/* Responsive Design - Breakpoints for mobile */
+@media (max-width: 768px) {
+  .techmeme-container {
+    padding: 0 clamp(5px, 2vw, 15px);
+  }
+  
+  .header {
+    flex-direction: column;
+    gap: 10px;
+    text-align: center;
+  }
+  
+  .header-right {
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  
+  .main-layout {
+    flex-direction: column;
+    gap: 15px;
+  }
+  
+  .central-column {
+    max-width: none;
+    margin-bottom: 0;
+  }
+  
+  .right-rail {
+    width: auto;
+    border-left: none;
+    border-top: 1px solid #CCCCCC;
+    padding-left: 0;
+    padding-top: 15px;
+  }
+}
+
+@media (max-width: 480px) {
+  .techmeme-container {
+    padding: 0 clamp(3px, 1.5vw, 10px);
+  }
+  
+  .main-layout {
+    padding: 10px 0;
+    gap: 10px;
+  }
+  
+  .story-block {
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+  }
+}
+
+/* Large screens optimization */
+@media (min-width: 1600px) {
+  .main-layout {
+    gap: clamp(25px, 3vw, 40px);
+  }
+  
+  .right-rail {
+    width: clamp(220px, 18vw, 300px);
+  }
+}
+
+/* Remove any accidental modern styling */
+a {
+  background: none !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  transition: none !important;
+}
+
+button {
+  background: none !important;
+  border: 1px solid #CCCCCC !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  transition: none !important;
+  font-family: Arial, Helvetica, Verdana, sans-serif !important;
+}
+
+input {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  transition: none !important;
+  font-family: Arial, Helvetica, Verdana, sans-serif !important;
+}
